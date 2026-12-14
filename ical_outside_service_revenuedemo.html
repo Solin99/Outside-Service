@@ -1907,13 +1907,8 @@ function renderCore(){
         x:{grid:{display:false},ticks:{font:{size:10}}}}}
   });
 
-  const dateMap={}, dateCompMap={};
-  cur.q.forEach(q=>{
-    const k=ymd(q.date);
-    dateMap[k]=(dateMap[k]||0)+q.revenue;
-    if(!dateCompMap[k]) dateCompMap[k]={};
-    dateCompMap[k][q.company]=(dateCompMap[k][q.company]||0)+q.revenue;
-  });
+  const dateMap={};
+  cur.q.forEach(q=>{ const k=ymd(q.date); dateMap[k]=(dateMap[k]||0)+q.revenue; });
   let timeline=[];
   if(STATE.year!=='ALL'){
     const y=+STATE.year;
@@ -1945,32 +1940,8 @@ function renderCore(){
     ]},
     options:{responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
       plugins:{legend:{position:'bottom',labels:{usePointStyle:true,boxWidth:7,padding:10,font:{size:11}}},
-        tooltip:{callbacks:{
-          label:c=>`${c.dataset.label}: ${money(c.parsed.y)} บาท`,
-          afterTitle:c=>timeline[c[0].dataIndex]&&timeline[c[0].dataIndex].wk?'(วันหยุดสุดสัปดาห์)':'',
-          afterBody:c=>{
-            const t=timeline[c[0].dataIndex];
-            if(!t) return [];
-            const list=Object.entries(dateCompMap[t.ds]||{}).sort((a,b)=>b[1]-a[1]);
-            if(!list.length) return ['','— ไม่มีรายการจ้างในวันนี้ —'];
-            const daySum=list.reduce((s,x)=>s+x[1],0);
-            const [topName,topVal]=list[0];
-            const topPct=daySum?(topVal/daySum*100).toFixed(1):'0.0';
-            const lines=[
-              '',
-              `🏆 จ้างมากสุด: ${topName} (${num(topVal)} บ. · ${topPct}%)`
-            ];
-            if(list.length>1){
-              lines.push('ลูกค้าทั้งหมดในวันนี้:');
-              list.slice(0,6).forEach(([nm,v],idx)=>{
-                const shortNm=nm.length>36?nm.slice(0,34)+'…':nm;
-                lines.push(`${idx+1}. ${shortNm} — ${num(v)} บ.`);
-              });
-              if(list.length>6) lines.push(`... และอีก ${list.length-6} ราย`);
-            }
-            return lines;
-          }
-        }}},
+        tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${money(c.parsed.y)} บาท`,
+          afterTitle:c=>timeline[c[0].dataIndex]&&timeline[c[0].dataIndex].wk?'(วันหยุดสุดสัปดาห์)':''}}},
       scales:{x:{grid:{display:false},ticks:{font:{size:9.5},maxTicksLimit:16,autoSkip:true}},
         y:{beginAtZero:true,position:'left',grid:{color:'rgba(148,163,184,.15)'},ticks:{callback:v=>num(v),font:{size:9.5},maxTicksLimit:6}},
         y1:{beginAtZero:true,position:'right',grid:{display:false},ticks:{callback:v=>num(v),font:{size:9.5},maxTicksLimit:6}}}}
@@ -2794,175 +2765,164 @@ on('btnXlsx','click',()=>{
   SH(wb,'Top Tests',L.topTests.map(([k,v],i)=>({อันดับ:i+1,รายการทดสอบ:k,กลุ่มบริการ:v.svc,ตัวอย่าง:v.s.size,ทดสอบ:v.t.size,
     'Lead Time (วัน)':v.lt.length?r2(v.lt.reduce((a,b)=>a+b,0)/v.lt.length):'',รายได้ปันส่วน:r2(v.rev),
     '% ของรายได้รวม':L.rev?r2(v.rev/L.rev*100):0,'% สะสม':L.rev?r2((v._cum||0)/L.rev*100):0})));
-  SH(wb,'By Lab',L.labArr.map(x=>({Lab:x[0],ตัวอย่าง:x[1]})));
-  SH(wb,'By Lab Location',L.locArr.map(x=>({LabLocation:x[0],ตัวอย่าง:x[1]})));
-  SH(wb,'By Service Group',L.svcArr.map(x=>({ServiceGroup:x[0],รายได้:r2(x[1])})));
   if(LAST_TM){
-    const T=LAST_TM,tmRows=T.topG.map(p=>{const o={[T.dim==='svc'?'กลุ่มบริการ':'รายการทดสอบ']:p};
-      MONTH_TH.forEach((m,i)=>o[m]=r2(T.byGrpMonth[p][i])); o['รวมทั้งปี']=r2(T.totalByGrp[p]); return o;});
-    if(T.restG.length){const o={[T.dim==='svc'?'กลุ่มบริการ':'รายการทดสอบ']:`อื่นๆ (${T.restG.length} รายการ)`};
-      MONTH_TH.forEach((m,i)=>o[m]=r2(T.otherArr[i])); o['รวมทั้งปี']=r2(T.otherArr.reduce((a,b)=>a+b,0)); tmRows.push(o);}
-    const tot={[T.dim==='svc'?'กลุ่มบริการ':'รายการทดสอบ']:'รวมทั้งหมด'};
-    MONTH_TH.forEach((m,i)=>tot[m]=r2(T.monthTotal[i])); tot['รวมทั้งปี']=r2(T.grandTotal); tmRows.push(tot);
-    SH(wb,T.metric==='rev'?'Test Rev by Month':'Test Count by Month',tmRows);
+    const T=LAST_TM,head=T.dim==='svc'?'กลุ่มบริการ':'รายการทดสอบ';
+    const mk=(n,a)=>{const o={};o[head]=n;MONTH_TH.forEach((m,i)=>o[m]=r2(a[i]));o['รวม']=r2(a.reduce((x,y)=>x+y,0));return o;};
+    const rows=T.topG.map(p=>mk(p,T.byGrpMonth[p]));
+    if(T.restG.length) rows.push(mk(`(อื่นๆ ${T.restG.length} รายการ)`,T.otherArr));
+    rows.push(mk('รวมทั้งหมด',T.monthTotal));
+    SH(wb,T.metric==='rev'?'Revenue by Month':'Count by Month',rows);
   }
-  const H=MODEL.health,fix=[];
-  H.zeroPrice.forEach(x=>fix.push({ปัญหา:'ราคาเป็น 0',เลขที่ใบเสนอราคา:x.qano,สถานะ:x.status,บริษัท:x.company}));
-  H.badDate.forEach(x=>fix.push({ปัญหา:'วันที่อ่านไม่ได้',เลขที่ใบเสนอราคา:x.qano,รายละเอียด:x.raw}));
-  H.future.forEach(x=>fix.push({ปัญหา:'วันที่เป็นอนาคต',เลขที่ใบเสนอราคา:x.qano,รายละเอียด:x.d.toLocaleDateString('th-TH'),บริษัท:x.company}));
-  H.old.forEach(x=>fix.push({ปัญหา:'วันที่ก่อนปี 2020',เลขที่ใบเสนอราคา:x.qano,รายละเอียด:x.d.toLocaleDateString('th-TH')}));
-  H.priceConflict.forEach(x=>fix.push({ปัญหา:'ราคาขัดแย้งข้าม recNo',เลขที่ใบเสนอราคา:x.qano,รายละเอียด:x.prices.join(' vs ')}));
-  H.noPrio.forEach(x=>fix.push({ปัญหา:'ไม่ระบุ sPriority',เลขที่ใบเสนอราคา:x.qano,บริษัท:x.company}));
-  SH(wb,'Health Issues',fix);
+  SH(wb,'Breakdown',[
+    ...L.labArr.map(x=>({มิติ:'Lab (ตัวอย่าง)',ชื่อ:x[0],ค่า:x[1]})),
+    ...L.locArr.map(x=>({มิติ:'Lab Location (ตัวอย่าง)',ชื่อ:x[0],ค่า:x[1]})),
+    ...L.svcArr.map(x=>({มิติ:'Service Group (รายได้)',ชื่อ:x[0],ค่า:r2(x[1])}))]);
+  const H=MODEL.health;
+  SH(wb,'Health Check',[
+    ...H.zeroPrice.map(x=>({ประเภท:'ราคาเป็น 0',เลขที่:x.qano,สถานะ:x.status,ลูกค้า:x.company})),
+    ...H.badDate.map(x=>({ประเภท:'วันที่อ่านไม่ได้',เลขที่:x.qano,ค่าดิบ:x.raw})),
+    ...H.future.map(x=>({ประเภท:'วันที่อนาคต',เลขที่:x.qano,วันที่:x.d.toLocaleDateString('th-TH'),ลูกค้า:x.company,ยอดเงิน:r2(x.rev)})),
+    ...H.priceConflict.map(x=>({ประเภท:'ราคาขัดแย้ง',เลขที่:x.qano,ราคาที่พบ:x.prices.join(' vs ')}))]);
   XLSX.writeFile(wb,`IRPC_Outside_Revenue_${stamp()}.xlsx`);
-  toast('ส่งออก Excel เรียบร้อย (21 ชีต)');
+  toast('ส่งออก Excel เรียบร้อยแล้ว');
 });
 
 on('btnTopTestsXlsx','click',()=>{
-  if(!LAST||!LAST.topTests){ toast('ยังไม่มีข้อมูล'); return; }
+  if(!LAST||!LAST.topTests||!LAST.topTests.length){ toast('ไม่มีข้อมูลรายการทดสอบในขอบเขตนี้'); return; }
   const L=LAST,wb=XLSX.utils.book_new();
-  const rows=L.topTests.map(([k,v],i)=>({
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
+    ['IRPC Testing Services — Top 50 รายการทดสอบที่สร้างรายได้สูงสุด'],
+    ['วันที่ส่งออก',new Date().toLocaleString('th-TH')],
+    ['ขอบเขต',scopeText()],
+    ['รายได้รวมในขอบเขต (บาท)',r2(L.rev)],
+    []
+  ]),'Meta');
+  SH(wb,'Top 50 Tests',L.topTests.map(([k,v],i)=>({
     อันดับ:i+1,
     รายการทดสอบ:k,
     กลุ่มบริการ:v.svc,
     ตัวอย่าง:v.s.size,
     ทดสอบ:v.t.size,
-    'Lead Time เฉลี่ย (วัน)':v.lt.length?r2(v.lt.reduce((a,b)=>a+b,0)/v.lt.length):'',
-    'รายได้ปันส่วน (บาท)':r2(v.rev),
-    '% ของรายได้รวม':L.rev?r2(v.rev/L.rev*100):0,
+    'Lead Time (วัน)':v.lt.length?r2(v.lt.reduce((a,b)=>a+b,0)/v.lt.length):'',
+    'รายได้ (บาท)':r2(v.rev),
+    '% ของรายได้':L.rev?r2(v.rev/L.rev*100):0,
     '% สะสม':L.rev?r2((v._cum||0)/L.rev*100):0
-  }));
-  const ws=XLSX.utils.json_to_sheet(rows.length?rows:[{ผลตรวจ:'ไม่มีข้อมูล'}]);
-  ws['!cols']=[{wch:7},{wch:48},{wch:24},{wch:10},{wch:10},{wch:18},{wch:18},{wch:14},{wch:12}];
-  XLSX.utils.book_append_sheet(wb,ws,'Top 50 Tests');
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
-    ['รายการทดสอบที่สร้างรายได้สูงสุด (Top 50)'],
-    ['ขอบเขตตัวกรอง',scopeText()],
-    ['รายได้รวมในขอบเขต (บาท)',r2(L.rev)],
-    ['จำนวนรายการที่ส่งออก',rows.length],
-    ['หมายเหตุ','ปันส่วนรายได้เฉลี่ยตามจำนวนรายการทดสอบในใบนั้น · ไม่รวมตัวอย่างสถานะ Initial / Cancelled'],
-    ['วันที่ส่งออก',new Date().toLocaleString('th-TH')]
-  ]),'Filter Info');
+  })));
   XLSX.writeFile(wb,`IRPC_Top50_Tests_${stamp()}.xlsx`);
-  toast(`ส่งออก Top ${rows.length} รายการทดสอบแล้ว`);
+  toast('ส่งออก Top 50 รายการทดสอบเรียบร้อยแล้ว');
 });
 
 on('btnHcExport','click',()=>{
+  if(!MODEL) return;
   const H=MODEL.health,wb=XLSX.utils.book_new();
-  SH(wb,'Zero Price',H.zeroPrice);
-  SH(wb,'Bad Date',H.badDate.map(x=>({qano:x.qano,rawDate:x.raw})));
-  SH(wb,'Future Date',H.future.map(x=>({qano:x.qano,date:x.d.toLocaleDateString('th-TH'),company:x.company,revenue:x.rev})));
-  SH(wb,'Price Conflict',H.priceConflict.map(x=>({qano:x.qano,prices:x.prices.join(' | ')})));
-  SH(wb,'Missing Priority',H.noPrio);
-  SH(wb,'Orphan Detail',H.orphanDetail.map(x=>({requestId:x})));
-  SH(wb,'QANo Reused',H.qanoReuse.map(x=>({qano:x.qano,customer_lab_year:x.sig})));
-  SH(wb,'Fuzzy Merge',MODEL.nameMap.groups.filter(g=>g.type==='fuzzy').map(g=>({
-    ชื่อหลัก:g.canonical,'ชื่อที่รวม':g.members.join(' | '),รหัสเทียบ:nameKey(g.canonical),รายได้:r2(g.rev)})));
+  SH(wb,'Issues',[
+    ...H.zeroPrice.map(x=>({ปัญหา:'ราคาเป็น 0',เลขที่:x.qano,สถานะ:x.status,ลูกค้า:x.company})),
+    ...H.badDate.map(x=>({ปัญหา:'วันที่อ่านไม่ได้',เลขที่:x.qano,ค่าดิบ:x.raw})),
+    ...H.future.map(x=>({ปัญหา:'วันที่อนาคต',เลขที่:x.qano,วันที่:x.d.toLocaleDateString('th-TH'),ลูกค้า:x.company,ยอดเงิน:r2(x.rev)})),
+    ...H.priceConflict.map(x=>({ปัญหา:'ราคาขัดแย้ง',เลขที่:x.qano,ราคาที่พบ:x.prices.join(' vs ')}))]);
+  SH(wb,'Merge Log',MODEL.nameMap.groups.filter(g=>g.members.length>1).map((g,i)=>({
+    ลำดับ:i+1,ชื่อหลัก:g.canonical,'จำนวนชื่อที่รวม':g.members.length,
+    'ชื่อที่รวมเข้ามา':g.members.filter(m=>m!==g.canonical).join(' | '),
+    ประเภท:g.type==='fuzzy'?'คล้ายกัน (ควรตรวจ)':g.type==='manual'?'กำหนดเอง':'ตรงกันแน่นอน',
+    ใบเสนอราคารวม:g.n||0,รายได้รวม:r2(g.rev)})));
   XLSX.writeFile(wb,`IRPC_Data_Health_${stamp()}.xlsx`);
-  toast('ส่งออกรายการตรวจสอบคุณภาพข้อมูลแล้ว');
-});
-
-on('btnPng','click',async()=>{
-  const b=$('btnPng'),old=b.textContent; b.textContent='กำลังสร้าง…'; b.disabled=true;
-  try{
-    const c=await html2canvas($('dashRoot'),{scale:1.5,backgroundColor:document.documentElement.classList.contains('dark')?'#060913':'#f0f5fc',useCORS:true});
-    const a=document.createElement('a'); a.download=`IRPC_Outside_Revenue_${stamp()}.png`; a.href=c.toDataURL('image/png'); a.click();
-    toast('บันทึกรูป PNG เรียบร้อย');
-  }catch(e){ toast('ส่งออก PNG ไม่สำเร็จ: '+e.message); }
-  b.textContent=old; b.disabled=false;
+  toast('ส่งออกรายการตรวจสอบแล้ว');
 });
 
 on('btnShare','click',()=>{
-  const b=$('btnShare'),old=b.textContent; b.textContent='กำลังสร้างไฟล์…'; b.disabled=true;
-  try{
-    const src=document.documentElement.outerHTML;
-    const rawStr=JSON.stringify(RAW).replace(/<\/script/gi,'<\\/script').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
-    const st={year:STATE.year,months:[...STATE.months],comp:[...STATE.comp],req:[...STATE.req],samp:[...STATE.samp],lab:[...STATE.lab],
-      topN:STATE.topN,stacked:STATE.stacked,dim:STATE.dim,metric:STATE.metric,hideOther:STATE.hideOther,
-      ltDim:STATE.ltDim,ncMonth:STATE.ncMonth,ncMode:STATE.ncMode,autoClean:STATE.autoClean,
-      fuzzy:STATE.fuzzy,fuzzyTh:STATE.fuzzyTh,exclInternal:STATE.exclInternal,
-      srcLabel:($('srcLabel')||{}).textContent||'',savedAt:new Date().toLocaleString('th-TH'),
-      excl:MANUAL_OLD_CUSTOMERS};
-    const stStr=JSON.stringify(st).replace(/<\/script/gi,'<\\/script');
-    const payload=`\n<script id="__SNAP__">window.__SNAPSHOT__={raw:${rawStr},state:${stStr}};<\/script>\n`;
-    const cut=src.lastIndexOf('</body>');
-    const out='<!DOCTYPE html>\n'+(cut>=0?src.slice(0,cut)+payload+src.slice(cut):src+payload);
-    const blob=new Blob([out],{type:'text/html;charset=utf-8'});
-    const mb=(blob.size/1048576).toFixed(1);
-    const a=document.createElement('a');
-    a.href=URL.createObjectURL(blob);
-    a.download=`IRPC_Outside_Revenue_Share_${stamp()}.html`;
-    a.click();
-    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-    toast(`สร้างไฟล์แชร์แล้ว (${mb} MB) · ส่งทาง LINE / Teams / Email เปิดได้ทันที`,4500);
-  }catch(err){ console.error(err); toast('สร้างไฟล์แชร์ไม่สำเร็จ: '+err.message,4500); }
-  b.textContent=old; b.disabled=false;
+  const fn=`IRPC_Outside_Revenue_Snapshot_${stamp()}.html`;
+  const dataJson=JSON.stringify(RAW).replace(/<\/(script)/gi,'<\\/$1');
+  const stateJson=JSON.stringify({
+    year:STATE.year, months:[...STATE.months], comp:[...STATE.comp], req:[...STATE.req],
+    samp:[...STATE.samp], lab:[...STATE.lab], topN:STATE.topN, stacked:STATE.stacked,
+    dim:STATE.dim, metric:STATE.metric, hideOther:STATE.hideOther, ltDim:STATE.ltDim,
+    ncMonth:STATE.ncMonth, ncMode:STATE.ncMode, autoClean:STATE.autoClean,
+    fuzzy:STATE.fuzzy, fuzzyTh:STATE.fuzzyTh, exclInternal:STATE.exclInternal
+  });
+  let html='<!DOCTYPE html>\n'+document.documentElement.outerHTML;
+  html=html.replace(/<script id="shared-data"[\s\S]*?<\/script>/,'');
+  const injected=`<script id="shared-data">window.__SHARED_DATA__=${dataJson};window.__SHARED_STATE__=${stateJson};<\/script>\n`;
+  html=html.replace('</body>',injected+'</body>');
+  const blob=new Blob([html],{type:'text/html;charset=utf-8'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=fn; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+  toast('บันทึกไฟล์แชร์ '+fn+' แล้ว · ส่งไฟล์นี้ให้ผู้อื่นเปิดดูได้ทันที');
 });
 
-function beforePrint(){
-  const pm=$('printMeta');
-  if(pm) pm.textContent=`${scopeText()} · ${($('srcLabel')||{}).textContent||''} · พิมพ์เมื่อ ${new Date().toLocaleString('th-TH')}`;
-  Object.values(CHARTS).forEach(ch=>{ try{ch.resize();}catch(e){} });
-}
-window.addEventListener('beforeprint',beforePrint);
-window.addEventListener('afterprint',()=>{ Object.values(CHARTS).forEach(ch=>{ try{ch.resize();}catch(e){} }); });
-on('btnPdf','click',()=>{ beforePrint(); setTimeout(()=>window.print(),150); });
+on('btnPng','click',async()=>{
+  toast('กำลังสร้างภาพ PNG...');
+  const el=$('dashRoot'),dark=document.documentElement.classList.contains('dark');
+  const canvas=await html2canvas(el,{scale:1.5,useCORS:true,backgroundColor:dark?'#0f172a':'#f8fafc',
+    ignoreElements:n=>n.classList&&n.classList.contains('no-print')});
+  const a=document.createElement('a'); a.download=`IRPC_Outside_Revenue_${stamp()}.png`;
+  a.href=canvas.toDataURL('image/png'); a.click();
+  toast('ดาวน์โหลด PNG เรียบร้อยแล้ว');
+});
 
-/* ========== BINDINGS ========== */
+on('btnPdf','click',()=>{
+  setTxt('printMeta','พิมพ์เมื่อ '+(new Date()).toLocaleString('th-TH')+' · ขอบเขต: '+scopeText());
+  window.print();
+});
+
+/* ========== CONTROLS ========== */
 function rebuild(){
+  if(!MODEL) return;
+  const keepY=STATE.year,keepM=new Set(STATE.months),keepC=new Set(STATE.comp),keepR=new Set(STATE.req),keepS=new Set(STATE.samp),keepL=new Set(STATE.lab);
   MODEL=buildModel(RAW);
-  STATE.comp=new Set([...STATE.comp].filter(c=>MODEL.companies.includes(c)));
+  STATE.year=keepY; STATE.months=keepM; STATE.comp=keepC; STATE.req=keepR; STATE.samp=keepS; STATE.lab=keepL;
   refreshFilters(); render();
 }
+on('fAutoClean','change',e=>{ STATE.autoClean=e.target.checked; rebuild(); });
+on('fFuzzy','change',e=>{ STATE.fuzzy=e.target.checked; rebuild(); });
+on('fFuzzyLv','change',e=>{ STATE.fuzzyTh=+e.target.value; if(STATE.fuzzy) rebuild(); });
+on('fExclInternal','change',e=>{ STATE.exclInternal=e.target.checked; render(); });
+on('fDeclPct','change',render);
+on('fDeclMin','change',render);
+on('fSvcYoyMetric','change',render);
+on('fNcMonth','change',e=>{ STATE.ncMonth=e.target.value; render(); });
+on('fNcMode','change',e=>{ STATE.ncMode=e.target.value; render(); });
+on('fLtDim','change',e=>{ STATE.ltDim=e.target.value; render(); });
+on('fMetric','change',e=>{ STATE.metric=e.target.value; render(); });
+on('fDim','change',e=>{ STATE.dim=e.target.value; render(); });
+on('fTopN','change',e=>{ STATE.topN=+e.target.value; render(); });
+on('fStack','change',e=>{ STATE.stacked=e.target.value==='1'; render(); });
+on('fHideOther','change',e=>{ STATE.hideOther=e.target.checked; render(); });
 on('btnReset','click',()=>{
   STATE.year=MODEL.years[0]??'ALL';
   STATE.months.clear(); STATE.comp.clear(); STATE.req.clear(); STATE.samp.clear(); STATE.lab.clear();
-  STATE.ncMonth='ALL'; refreshFilters(); render();
+  STATE.topN=8; STATE.stacked=true; STATE.dim='param'; STATE.metric='cnt'; STATE.hideOther=false;
+  STATE.ltDim='lab'; STATE.ncMonth='ALL'; STATE.ncMode='cohort';
+  $('fTopN').value='8'; $('fStack').value='1'; $('fDim').value='param'; $('fMetric').value='cnt'; $('fHideOther').checked=false;
+  if($('fDeclPct')) $('fDeclPct').value='30'; if($('fDeclMin')) $('fDeclMin').value='10000';
+  if($('fSvcYoyMetric')) $('fSvcYoyMetric').value='rev';
+  refreshFilters(); render(); toast('ล้างตัวกรองทั้งหมดแล้ว');
 });
-on('fAutoClean','change',e=>{STATE.autoClean=e.target.checked;rebuild();});
-on('fFuzzy','change',e=>{STATE.fuzzy=e.target.checked;rebuild();});
-on('fFuzzyLv','change',e=>{STATE.fuzzyTh=+e.target.value;rebuild();});
-on('fExclInternal','change',e=>{STATE.exclInternal=e.target.checked;render();});
-on('fTopN','change',e=>{STATE.topN=+e.target.value;render();});
-on('fStack','change',e=>{STATE.stacked=e.target.value==='1';render();});
-on('fDim','change',e=>{STATE.dim=e.target.value;render();});
-on('fMetric','change',e=>{STATE.metric=e.target.value;render();});
-on('fHideOther','change',e=>{STATE.hideOther=e.target.checked;render();});
-on('fLtDim','change',e=>{STATE.ltDim=e.target.value;render();});
-on('fNcMonth','change',e=>{STATE.ncMonth=e.target.value;render();});
-on('fNcMode','change',e=>{STATE.ncMode=e.target.value;render();});
-on('fSvcYoyMetric','change',()=>render());
-on('fDeclPct','change',()=>render());
-on('fDeclMin','change',()=>render());
 
-/* ========== INIT ========== */
-(function(){
-  const snap=window.__SNAPSHOT__;
-  if(snap&&snap.raw){
-    try{
-      RAW=snap.raw;
-      const s=snap.state||{};
-      if(Array.isArray(s.excl)){ MANUAL_OLD_CUSTOMERS=s.excl; updateOldSet(); }
-      ['topN','stacked','dim','metric','hideOther','ltDim','ncMonth','ncMode','autoClean','fuzzy','fuzzyTh','exclInternal']
-        .forEach(k=>{ if(s[k]!==undefined) STATE[k]=s[k]; });
-      MODEL=buildModel(RAW);
-      STATE.year=s.year??null;
-      ['months','comp','req','samp','lab'].forEach(k=>{ STATE[k]=new Set(s[k]||[]); });
-      if($('fAutoClean')) $('fAutoClean').checked=STATE.autoClean;
-      if($('fFuzzy')) $('fFuzzy').checked=STATE.fuzzy;
-      if($('fFuzzyLv')) $('fFuzzyLv').value=String(STATE.fuzzyTh);
-      if($('fExclInternal')) $('fExclInternal').checked=STATE.exclInternal;
-      if($('fNcMode')) $('fNcMode').value=STATE.ncMode;
-      refreshFilters(); render();
-      setTxt('srcLabel',`โหมดแชร์ · บันทึกเมื่อ ${s.savedAt||''}`+(s.srcLabel?' · '+s.srcLabel.replace(/^แหล่งข้อมูล:\s*/,''):''));
-      return;
-    }catch(e){ console.error('snapshot load failed',e); }
+/* ========== AUTO LOAD EXCEL FROM REPO & INIT ========== */
+if(window.__SHARED_DATA__){
+  RAW=window.__SHARED_DATA__;
+  if(window.__SHARED_STATE__){
+    const s=window.__SHARED_STATE__;
+    STATE.year=s.year??STATE.year;
+    ['months','comp','req','samp','lab'].forEach(k=>{ if(Array.isArray(s[k])) STATE[k]=new Set(s[k]); });
+    ['topN','stacked','dim','metric','hideOther','ltDim','ncMonth','ncMode','autoClean','fuzzy','fuzzyTh','exclInternal']
+      .forEach(k=>{ if(s[k]!==undefined) STATE[k]=s[k]; });
+    if($('fAutoClean')) $('fAutoClean').checked=STATE.autoClean;
+    if($('fFuzzy')) $('fFuzzy').checked=STATE.fuzzy;
+    if($('fFuzzyLv')) $('fFuzzyLv').value=String(STATE.fuzzyTh);
+    if($('fExclInternal')) $('fExclInternal').checked=STATE.exclInternal;
+    if($('fTopN')) $('fTopN').value=String(STATE.topN);
+    if($('fStack')) $('fStack').value=STATE.stacked?'1':'0';
+    if($('fDim')) $('fDim').value=STATE.dim;
+    if($('fMetric')) $('fMetric').value=STATE.metric;
+    if($('fHideOther')) $('fHideOther').checked=STATE.hideOther;
   }
-  MODEL=buildModel(RAW);
-  refreshFilters();
-  render();
+  MODEL=buildModel(RAW); refreshFilters(); render();
+  setTxt('srcLabel','แหล่งข้อมูล: ไฟล์แชร์ (Snapshot)');
+} else {
+  MODEL=buildModel(RAW); refreshFilters(); render();
   autoLoadRepoExcel('Revenue Outsite.xlsx');
-})();
+}
 </script>
 </body>
 </html>
